@@ -1,38 +1,43 @@
+# Rui Santos & Sara Santos - Random Nerd Tutorials
+# Complete project details at https://RandomNerdTutorials.com/micropython-i2c-lcd-esp32-esp8266/
 import machine
+from machine import Pin, SoftI2C
+from machine_i2c_lcd import I2cLcd
+import time
+from time import sleep
+from sprites import NORMAL_FRAMES
 
-import utime
- 
-# Initialize PWM on GP15
+# Define the LCD I2C address and dimensions
+I2C_ADDR = 0x27
+I2C_NUM_ROWS = 2
+I2C_NUM_COLS = 16
 
-buzzer = machine.PWM(machine.Pin.board.A1)
- 
-def play_tone(frequency, duration):
+# Initialize I2C and LCD objects
+i2c = SoftI2C(sda=Pin.board.A4, scl=Pin.board.A5, freq=400000)
 
-    # Set the frequency of the PWM signal
+# for ESP8266, uncomment the following line
+#i2c = SoftI2C(sda=Pin(4), scl=Pin(5), freq=400000)
 
-    buzzer.freq(frequency)
+lcd = I2cLcd(i2c, I2C_ADDR, I2C_NUM_ROWS, I2C_NUM_COLS)
 
-    # Set duty cycle to 50%
+TILE_POSITIONS = [
+    (0, 0), (1, 0), (2, 0),
+    (0, 1), (1, 1), (2, 1), (3, 1),
+]
 
-    buzzer.duty_u16(32768)
+def draw_frame(frame_tiles):
+    for slot, bitmap in enumerate(frame_tiles):
+        lcd.custom_char(slot, bytearray(bitmap))
 
-    # Play the tone for the specified duration
+    for slot, (col, row) in enumerate(TILE_POSITIONS):
+        lcd.move_to(col, row)
+        lcd.putchar(chr(slot))
 
-    utime.sleep_ms(duration)
 
-    # Turn off the buzzer
+while True:
+    for frame in NORMAL_FRAMES:
+        draw_frame(frame)
+        time.sleep(0.7)  
+        lcd.clear()
 
-    buzzer.duty_u16(0)
- 
-# Play some tones
 
-play_tone(440, 500)  # A4 note for 500ms
-
-utime.sleep_ms(200)
-
-play_tone(494, 500)  # B4 note for 500ms
-
-utime.sleep_ms(200)
-
-play_tone(523, 500)  # C5 note for 500ms
- 
