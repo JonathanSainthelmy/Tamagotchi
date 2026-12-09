@@ -7,6 +7,7 @@ import time
 from time import sleep
 from sprites import animations
 import random
+import sound
 
 
 # Define the LCD I2C address and dimensions
@@ -114,7 +115,20 @@ while True:
     set_hand(delay, get_mood(pot_value))
     print(pot_value, delay)
 
-play_melody(SFX_DEATH)
+# Pont vers sounds.py : les sons se jouent avec sounds.play_melody(...)
+# Exemple : jouer un son selon l'action
+def jouer(sfx):
+    sounds.play_melody(sfx)
+
+# --- Programme principal ---
+jouer(sound.SFX_BEEP)      # son de démarrage / test
+
+# Exemples d'utilisation dans ta logique de jeu :
+# jouer(sounds.SFX_EAT)
+# jouer(sounds.SFX_HAPPY)
+# jouer(sounds.SFX_ALERT)
+while True:
+    time.sleep_ms(100)
 
 
 
