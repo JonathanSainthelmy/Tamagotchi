@@ -1,8 +1,8 @@
-rom machine import Pin, PWM
+from machine import Pin, PWM
 import time
 
 # Change pin number to match your wiring (e.g., Pin 15 on Pico, Pin 4 on ESP32)
-buzzer = PWM(Pin(15))
+buzzer = PWM(Pin(14))
 
 def play_tone(freq, duration_ms, pause_ms=20):
     if freq > 0:

@@ -114,7 +114,7 @@ while True:
     set_hand(delay, get_mood(pot_value))
     print(pot_value, delay)
 
-
+play_melody(SFX_DEATH)
 
 
 
