@@ -1,5 +1,3 @@
-# Rui Santos & Sara Santos - Random Nerd Tutorials
-# Complete project details at https://RandomNerdTutorials.com/micropython-i2c-lcd-esp32-esp8266/
 import machine
 from machine import Pin, SoftI2C, ADC, Pin
 from machine_i2c_lcd import I2cLcd
@@ -10,12 +8,12 @@ import random
 import sound
 
 
-# Define the LCD I2C address and dimensions
 I2C_ADDR = 0x27
 I2C_NUM_ROWS = 2
 I2C_NUM_COLS = 16
 
-# Initialize I2C and LCD objects
+# I2C and LCD
+
 i2c = SoftI2C(sda=Pin.board.A4, scl=Pin.board.A5, freq=400000)
 
 lcd = I2cLcd(i2c, I2C_ADDR, I2C_NUM_ROWS, I2C_NUM_COLS)
@@ -23,9 +21,26 @@ lcd = I2cLcd(i2c, I2C_ADDR, I2C_NUM_ROWS, I2C_NUM_COLS)
 adc = ADC(Pin.board.A0)
 adc.atten(ADC.ATTN_11DB)
 
-current_animation = "petting";
+
+# Buttons
+
+button1 = machine.Pin(Pin.board.D2, machine.Pin.IN, machine.Pin.PULL_DOWN)
+button2 = machine.Pin(Pin.board.D3, machine.Pin.IN, machine.Pin.PULL_DOWN)
+button3 = machine.Pin(Pin.board.D4, machine.Pin.IN, machine.Pin.PULL_DOWN)
+
+# Tamagotchi states
+
+current_animation = "normal";
+MAX_FULLNESS = 10
+MAX_HAPPINESS = 10
+fullness = MAX_FULLNESS
+happiness = MAX_HAPPINESS
+is_alive = True
+
+# Helper functions
 
 def clear_row(row):
+
     lcd.move_to(0, row)
     lcd.putstr(" " * 16)
 
@@ -56,7 +71,7 @@ def set_hand(delay, mood):
         draw_frame(hand_animation, positions, hand_slot)
 
         junimo_frame += 1
-        time.sleep(delay)
+        wait(int(delay * 1000))
 
 def draw_frame(frames, positions, start_slot=0):
 
@@ -66,8 +81,6 @@ def draw_frame(frames, positions, start_slot=0):
     for position, (col, row) in enumerate(positions):
         lcd.move_to(col, row)
         lcd.putchar(chr(position + start_slot))
-
-
 
 def set_animation(animation):
 
@@ -79,8 +92,7 @@ def set_animation(animation):
 
     for frame in frames:
         draw_frame(frame, positions)
-
-
+        wait(500)
 
 def get_average_pot_value(adc):
     sum = 0
@@ -93,6 +105,7 @@ def new_sweet_spot():
     MIN_SWEET_SPOT = 500
     MAX_SWEET_SPOT = 3500
     sweet_spot = random.randint(MIN_SWEET_SPOT, MAX_SWEET_SPOT)
+    print(sweet_spot)
     return sweet_spot
 
 def get_mood(value):
@@ -100,35 +113,180 @@ def get_mood(value):
         return "petting_happy"
     return "petting_sad"
 
+def play(sfx):
+    sound.play_melody(sfx)
+
+buttons_pressed = [False, False, False]
+prev_values = [button1.value(), button2.value(), button3.value()]
+
+def check_button_values():
+    global last_idle_check
+    buttons = (button1, button2, button3)
+    for i, button in enumerate(buttons):
+        curr = button.value()
+        if curr != prev_values[i] and curr:
+            buttons_pressed[i] = True
+            last_idle_check = time.ticks_ms()
+        prev_values[i] = curr
+
+def wait(wait_time):
+    start = time.ticks_ms()
+    while time.ticks_diff(time.ticks_ms(), start) < wait_time:
+        check_button_values()
+
+STATS_INTERVAL = 30000
+last_stats_check = time.ticks_ms()
+
+def update_stats():
+    global fullness, happiness, STATS_INTERVAL, is_alive, last_stats_check
+    if time.ticks_diff(time.ticks_ms(), last_stats_check) >= STATS_INTERVAL:
+        fullness = max(0, fullness - 1)
+        happiness = max(0, happiness - 1)
+
+        if fullness == 0 or happiness == 0:
+            is_alive = False
+
+        last_stats_check = time.ticks_add(last_stats_check, STATS_INTERVAL)
+
+def new_junimo():
+    global current_animation, fullness, happiness, is_alive, last_stats_check
+    current_animation = "normal";
+    fullness = MAX_FULLNESS
+    happiness = MAX_HAPPINESS
+    is_alive = True
+    last_stats_check = time.ticks_ms()
+
+
+IDLE_INTERVAL = 60000
+last_idle_check = time.ticks_ms()
+
+
 
 lcd.clear()
-
-sweet_spot = new_sweet_spot()
-SWEET_SPOT_WIDTH = 400
-sweet_spot_low = sweet_spot - (SWEET_SPOT_WIDTH / 2)
-sweet_spot_high = sweet_spot + (SWEET_SPOT_WIDTH / 2)
+play(sound.SFX_STOP)
+is_idle = False
 
 while True:
 
-    pot_value = get_average_pot_value(adc)
-    delay = get_hand_delay(sweet_spot_low, sweet_spot_high, pot_value)
-    set_hand(delay, get_mood(pot_value))
-    print(pot_value, delay)
+    if not is_idle:
 
-# Pont vers sounds.py : les sons se jouent avec sounds.play_melody(...)
-# Exemple : jouer un son selon l'action
-def jouer(sfx):
-    sounds.play_melody(sfx)
+        if not is_alive:
+            play(sound.SFX_DEATH)
+            lcd.clear()
+            set_animation("dead")
+            time.sleep(3)
+            lcd.clear()
+            lcd.putstr("Junimo is dead!")
+            time.sleep(3)
+            buttons_pressed[0] = buttons_pressed[1] = buttons_pressed[2] = False
+            while not any (buttons_pressed):
+                check_button_values()
+            buttons_pressed[0] = buttons_pressed[1] = buttons_pressed[2] = False
+            new_junimo()
+            lcd.clear()
+            continue
 
-# --- Programme principal ---
-jouer(sound.SFX_BEEP)      # son de démarrage / test
+        update_stats()
 
-# Exemples d'utilisation dans ta logique de jeu :
-# jouer(sounds.SFX_EAT)
-# jouer(sounds.SFX_HAPPY)
-# jouer(sounds.SFX_ALERT)
-while True:
-    time.sleep_ms(100)
+        if time.ticks_diff(time.ticks_ms(), last_idle_check) >= IDLE_INTERVAL:
+            lcd.clear()
+            play(sound.SFX_SLEEP)
+            is_idle = True
+            continue
+
+        set_animation("normal")
+        check_button_values()
+
+        if buttons_pressed[0]:
+            play(sound.SFX_BEEP)
+            lcd.move_to(0,0)
+            lcd.putstr(f"Fullness : {fullness}")
+            lcd.move_to(0,1)
+            lcd.putstr(f"Happiness : {happiness}")
+            wait(3000)
+            lcd.clear()
+            pass
+        buttons_pressed[0] = False
+
+        if buttons_pressed[1]:
+            if fullness == MAX_FULLNESS:
+                lcd.clear()
+                lcd.putstr("Already full!")
+                wait(3000)
+                lcd.clear()
+            else:
+                lcd.clear()
+                play(sound.SFX_EAT)
+                set_animation("eating")
+                lcd.clear()
+                lcd.putstr("Junimo ate!")
+                wait(2500)
+                lcd.clear()
+                fullness = MAX_FULLNESS
+            pass
+        buttons_pressed[1] = False
+
+        if buttons_pressed[2]:
+            if happiness == MAX_HAPPINESS:
+                lcd.clear()
+                lcd.putstr("Already happy!")
+                wait(3000)
+                lcd.clear()
+            else:
+                sweet_spot = new_sweet_spot()
+                SWEET_SPOT_WIDTH = 500
+                sweet_spot_low = sweet_spot - (SWEET_SPOT_WIDTH / 2)
+                sweet_spot_high = sweet_spot + (SWEET_SPOT_WIDTH / 2)
+                is_happy_start = None
+                while True:
+                    pot_value = get_average_pot_value(adc)
+                    delay = get_hand_delay(sweet_spot_low, sweet_spot_high, pot_value)
+                    set_hand(delay, get_mood(pot_value))
+                    in_interval = sweet_spot_low <= pot_value <= sweet_spot_high
+                    if in_interval:
+                        if is_happy_start == None:
+                            is_happy_start = time.ticks_ms()
+                            play(sound.SFX_HAPPY)
+                        elif time.ticks_diff(time.ticks_ms(),is_happy_start) >= 5000:
+                            lcd.clear()
+                            lcd.putstr("Junimo is happy!")
+                            wait(3000)
+                            happiness = MAX_HAPPINESS
+                            break
+                    else:
+                        is_happy_start = None
+                lcd.clear()
+                last_idle_check = time.ticks_ms()
+            pass
+        buttons_pressed[2] = False
+
+
+
+    else:
+
+        set_animation("sleeping")
+        update_stats()
+        check_button_values()
+
+        if buttons_pressed[0] or buttons_pressed[1] or buttons_pressed[2]:
+            buttons_pressed[0] = False
+            buttons_pressed[1] = False
+            buttons_pressed[2] = False
+            last_idle_check = time.ticks_ms()
+            is_idle = False
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
